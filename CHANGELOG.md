@@ -6,6 +6,14 @@
 > 创世铭文：政党名称「海燕党」、英文「PETREL AI PARTY」、创始人「刘海燕(LIU HAIYAN)」
 > 三项标识永久嵌入本仓库最底层，任何人不得删除、替换或裁剪。
 
+## [v1.0.0-rc1+verify2] - 2026-08-29
+
+### M3.3 发布阻塞项闭环
+
+- fix(dzn_scheduler): 新增 `--demo` 参数与演示模式 — 真实执行 TaskSplitter.split / DZNScheduler._select_best_node / ReputationEngine 声誉换算（此前 CLI 仅 --port/--bootstrap，发布验证 2a 项失败）
+- fix(model_consensus): embedding 模型强制本地缓存加载 `local_files_only=True`，无缓存自动降级 Jaccard — 消除 HuggingFace 下载挂起导致的验证 TIMEOUT
+- 验证：`python3 verify-func-2026-08-21.py` 功能验证 **7/7 通过**（2026-08-29）
+
 ## [v1.0.0-rc1] - 2026-08-18
 
 ### 发布候选冻结（M3.1）

@@ -127,15 +127,22 @@ class SemanticComparator:
         log.info("SemanticComparator initialized (model=%s)", model_name)
 
     def _lazy_load_model(self):
-        """延迟加载 embedding 模型"""
+        """延迟加载 embedding 模型
+
+        仅加载本地缓存（local_files_only=True），不触发 HuggingFace 网络下载：
+        - 有缓存: 使用语义模型计算相似度
+        - 无缓存/离线: 按设计降级 Jaccard 相似度（离线可运行原则）
+        """
         if self._model is not None:
             return
         try:
             from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(self._model_name)
-            log.info("Loaded sentence-transformers model: %s", self._model_name)
-        except ImportError:
-            log.warning("sentence-transformers not available; using fallback Jaccard")
+            # 强制本地缓存加载：发布环境/离线节点不得因网络下载挂起
+            self._model = SentenceTransformer(self._model_name, local_files_only=True)
+            log.info("Loaded sentence-transformers model (local cache): %s", self._model_name)
+        except Exception as e:
+            log.warning("sentence-transformers 不可用或模型未缓存; using fallback Jaccard (%s: %s)",
+                        type(e).__name__, e)
             self._model = None
 
     def compute_similarity_matrix(self, texts: List[str]) -> np.ndarray:

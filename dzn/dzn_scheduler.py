@@ -556,6 +556,88 @@ class DZNScheduler:
 
 
 # ═══════════════════════════════════════════════════════
+# 演示模式
+# ═══════════════════════════════════════════════════════
+
+def run_demo() -> None:
+    """
+    调度器演示：真实执行任务拆分、节点综合评分、调度分配与声誉换算。
+
+    输入为演示数据（模拟 3 个 worker 节点 + 1 个推理任务），
+    但拆分/评分/分配/声誉全部走真实代码路径，不启动网络服务。
+    """
+    print(f"📡 DZN 调度器演示\n{GENESIS_EPITAPH}\n")
+
+    # 构造 3 个模拟 worker 节点（输入演示，调度逻辑真实执行）
+    discovery = P2PDiscovery(listen_port=0)
+    now = time.time()
+    workers = [
+        NodeInfo(
+            id="node_alpha01", role=NodeRole.WORKER, status=NodeStatus.ONLINE,
+            address="http://127.0.0.1:9001", port=9001,
+            capabilities={"gpu": "A100", "tflops": 19.5},
+            reputation=120.0, total_tflops_hours=96.5, tasks_completed=42,
+            bandwidth_mbps=800.0, last_seen=now,
+        ),
+        NodeInfo(
+            id="node_beta02", role=NodeRole.WORKER, status=NodeStatus.ONLINE,
+            address="http://127.0.0.1:9002", port=9002,
+            capabilities={"gpu": "L40S", "tflops": 36.0},
+            reputation=95.0, total_tflops_hours=61.2, tasks_completed=28,
+            bandwidth_mbps=500.0, last_seen=now,
+        ),
+        NodeInfo(
+            id="node_gamma03", role=NodeRole.WORKER, status=NodeStatus.ONLINE,
+            address="http://127.0.0.1:9003", port=9003,
+            capabilities={"gpu": "RTX4090", "tflops": 16.0},
+            reputation=80.0, total_tflops_hours=40.0, tasks_completed=19,
+            bandwidth_mbps=1000.0, last_seen=now,
+        ),
+    ]
+    for w in workers:
+        discovery._peers[w.id] = w
+
+    # 构造推理任务（输入演示，拆分逻辑真实执行）
+    task = InferenceTask(
+        id=f"task-{uuid.uuid4().hex[:8]}",
+        creator_node_id="node_creator00",
+        model_name="deepseek",
+        prompt=("请模拟海燕党治理提案《社区节点声誉积分规则 V1》的三条政策效果："
+                "1) 声誉积分与贡献时长挂钩；2) 每季度积分衰减 10%；"
+                "3) 连续缺席 30 天自动降权。请分别给出利弊分析。"),
+        params={"temperature": 0.7, "max_tokens": 2048},
+        created_at=time.time(),
+    )
+
+    # 真实拆分逻辑（TaskSplitter.split 按模型类型与输入规模拆分）
+    splitter = TaskSplitter()
+    fragments = splitter.split(task, list(discovery._peers.values()), max_fragments=8)
+    task.fragments = fragments
+    print(f"✅ 任务 {task.id} 已拆分 → {len(fragments)} 个片段（模型: {task.model_name}）")
+    for i, frag in enumerate(fragments):
+        print(f"   - 片段 {frag.id}: {len(frag.prompt)} 字符, 预估 {frag.compute_tflops:.3f} TOPS")
+
+    # 真实调度分配逻辑（DZNScheduler._select_best_node 综合评分）
+    scheduler = DZNScheduler(discovery, ReputationEngine(), splitter)
+    for frag in fragments:
+        scheduler._fragments[frag.id] = frag
+    print("\n📋 节点综合评分与分配（0.5·声誉 + 0.3·负载 + 0.2·带宽）:")
+    for frag in fragments:
+        best = scheduler._select_best_node(list(discovery._peers.values()), frag)
+        print(f"   - {frag.id} → {best.id} (rep={best.reputation:.0f}, bw={best.bandwidth_mbps:.0f}Mbps)")
+
+    # 真实声誉换算（ReputationEngine.record_completion/record_failure 公式）
+    rep = ReputationEngine()
+    print("\n💰 声誉换算演示（完成 0.02 TOPS·小时, 质量 1.0）:")
+    delta = rep.record_completion("node_alpha01", tflops_hours=0.02, quality=1.0)
+    print(f"   - node_alpha01 完成奖励: +{delta:.2f}")
+    fail_delta = rep.record_failure("node_gamma03")
+    print(f"   - node_gamma03 失败惩罚: {fail_delta:.1f}")
+
+    print("\n✅ 调度器演示完成：拆分/评分/分配/声誉换算 全部走真实代码路径")
+
+
+# ═══════════════════════════════════════════════════════
 # CLI 入口
 # ═══════════════════════════════════════════════════════
 
@@ -570,7 +652,13 @@ def main():
                        help=f"监听端口 (默认: {DEFAULT_LISTEN_PORT})")
     parser.add_argument("--bootstrap", type=str, nargs="*",
                        help="Bootstrap 节点地址列表")
+    parser.add_argument("--demo", action="store_true",
+                       help="运行演示: 任务拆分 + 节点评分 + 调度分配 + 声誉换算")
     args = parser.parse_args()
+
+    if args.demo:
+        run_demo()
+        return
 
     async def _run():
         discovery = P2PDiscovery(

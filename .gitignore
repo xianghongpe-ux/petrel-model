@@ -1,0 +1,17 @@
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 测试与构建产物
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# 本地运行时文件
+*.log
+.DS_Store

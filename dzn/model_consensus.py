@@ -199,20 +199,23 @@ class SemanticComparator:
         if n < 2:
             return divergences
 
-        # 找出显著偏离的输出
-        mean_sims = np.mean(sim_matrix, axis=1)
-        outlier_idx = np.where(mean_sims < THRESHOLD_WEAK)[0]
-
-        for idx in outlier_idx:
+        # 找出显著偏离的输出：
+        # 判定标准 = 该节点与最相似伙伴的语义相似度 < 中等共识阈值(0.70)
+        # 说明：1) 排除对角线自相似度，避免自我相似度稀释偏离信号；
+        #       2) 采用"宁多勿漏"的保守策略 —— 去中心化治理网络中，
+        #          漏报一个偏离节点比误报更危险（AI 只献策、不决策）。
+        for idx in range(n):
             r = results[idx]
-            # 找到与 outlier 最相似的结果作为参考
             partner_sims = [(j, sim_matrix[idx, j]) for j in range(n) if j != idx]
             if not partner_sims:
                 continue
             partner_sims.sort(key=lambda x: -x[1])
+            best_sim = partner_sims[0][1]
+            if best_sim >= THRESHOLD_MODERATE:
+                continue  # 与最佳伙伴足够一致，不视为偏离
             best_partner = results[partner_sims[0][0]]
 
-            severity = DIVERGENCE_MAJOR if partner_sims[0][1] < THRESHOLD_WEAK else DIVERGENCE_MINOR
+            severity = DIVERGENCE_MAJOR if best_sim < THRESHOLD_WEAK else DIVERGENCE_MINOR
 
             divergences.append(AnnotatedDivergence(
                 id=f"div_{uuid.uuid4().hex[:8]}",

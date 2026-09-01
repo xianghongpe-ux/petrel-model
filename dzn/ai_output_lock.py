@@ -226,8 +226,12 @@ class CircuitBreaker:
         return len(recent) / total
 
     def global_error_rate(self) -> float:
-        """计算全局错误率"""
-        all_errors = sum(len(v) for v in self._node_errors.values())
+        """计算全局错误率（仅统计时间窗口内的错误，与节点错误率口径一致）"""
+        now = time.time()
+        all_errors = sum(
+            len([t for t in ts if now - t < self._window_seconds])
+            for ts in self._node_errors.values()
+        )
         all_nodes = max(len(self._node_errors), 1)
         return all_errors / (all_errors + all_nodes)
 
@@ -235,32 +239,43 @@ class CircuitBreaker:
         """评估所有熔断级别并触发/恢复"""
         ger = self.global_error_rate()
 
-        # 1. 协议级熔断
-        if ger >= self.protocol_threshold and self._global_fuse_state == FuseState.NORMAL:
-            self._trip_fuse(FUSE_LEVEL_PROTOCOL, ger, "全局错误率超过协议级阈值")
-        elif ger < self.protocol_threshold * 0.7 and self._global_fuse_state == FuseState.TRIPPED:
-            # 自动恢复
+        # 1. 协议级熔断（全局错误率 ≥ 50% → 熔断整个协议输出）
+        if ger >= self.protocol_threshold:
+            if self._global_fuse_state in (FuseState.NORMAL, FuseState.RECOVERING):
+                self._trip_fuse(FUSE_LEVEL_PROTOCOL, ger, "全局错误率超过协议级阈值")
+                self._global_fuse_state = FuseState.TRIPPED
+        elif self._global_fuse_state == FuseState.TRIPPED and ger < self.protocol_threshold * 0.7:
+            # 错误率回落到阈值70%以下 → 进入恢复期（半开）
             self._recover_fuse(FUSE_LEVEL_PROTOCOL, ger)
             self._global_fuse_state = FuseState.RECOVERING
+        elif self._global_fuse_state == FuseState.RECOVERING and ger < self.protocol_threshold * 0.5:
+            # 恢复期确认稳定 → 回到正常
+            self._global_fuse_state = FuseState.NORMAL
 
-        # 2. 社区级熔断 (如果协议级未触发)
+        # 2. 社区级熔断（协议级未触发时，全局错误率 ≥ 30% → 熔断社区输出）
         elif ger >= self.community_threshold:
-            if self._global_fuse_state == FuseState.NORMAL:
+            if self._global_fuse_state in (FuseState.NORMAL, FuseState.RECOVERING):
                 self._trip_fuse(FUSE_LEVEL_COMMUNITY, ger, "全局错误率超过社区级阈值")
-        elif ger < self.community_threshold * 0.7 and self._global_fuse_state == FuseState.TRIPPED:
+                self._global_fuse_state = FuseState.TRIPPED
+        elif self._global_fuse_state == FuseState.TRIPPED and ger < self.community_threshold * 0.7:
             self._recover_fuse(FUSE_LEVEL_COMMUNITY, ger)
+            self._global_fuse_state = FuseState.RECOVERING
+        elif self._global_fuse_state == FuseState.RECOVERING and ger < self.community_threshold * 0.5:
+            self._global_fuse_state = FuseState.NORMAL
 
         # 3. 节点级熔断
         for node_id in self._node_errors:
             ner = self.node_error_rate(node_id)
             state = self._node_states.get(node_id, FuseState.NORMAL)
-            if ner >= self.node_threshold and state == FuseState.NORMAL:
+            if ner >= self.node_threshold and state in (FuseState.NORMAL, FuseState.RECOVERING):
                 self._trip_fuse(FUSE_LEVEL_NODE, ner,
                                f"节点 {node_id[:8]} 错误率超过节点级阈值", node_id)
                 self._node_states[node_id] = FuseState.TRIPPED
-            elif ner < self.node_threshold * 0.7 and state == FuseState.TRIPPED:
+            elif state == FuseState.TRIPPED and ner < self.node_threshold * 0.7:
                 self._node_states[node_id] = FuseState.RECOVERING
                 self._recover_fuse(FUSE_LEVEL_NODE, ner, node_id)
+            elif state == FuseState.RECOVERING and ner < self.node_threshold * 0.5:
+                self._node_states[node_id] = FuseState.NORMAL
 
     def _trip_fuse(self, level: str, rate: float, reason: str, node_id: str = ""):
         """触发熔断"""

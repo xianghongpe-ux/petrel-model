@@ -23,7 +23,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import aiohttp
+import aiohttp.web  # 显式导入子模块（aiohttp>=3.10 不再经 `import aiohttp` 自动暴露 .web）
 
 # ═══════════════════════════════════════════════════════
 # 日志与常量

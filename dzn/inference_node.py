@@ -112,7 +112,9 @@ class NodeConfig:
     auto_connect: bool = True
 
     hardware: HardwareInfo = field(default_factory=HardwareInfo)
-    backend: BackendConfig = field(default_factory=BackendConfig)
+    backend: BackendConfig = field(
+        default_factory=lambda: BackendConfig(backend_type=BackendType.LLAMA_CPP)
+    )
 
 
 # ═══════════════════════════════════════════════════════

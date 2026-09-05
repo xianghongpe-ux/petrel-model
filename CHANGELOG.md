@@ -6,6 +6,16 @@
 > 创世铭文：政党名称「海燕党」、英文「PETREL AI PARTY」、创始人「刘海燕(LIU HAIYAN)」
 > 三项标识永久嵌入本仓库最底层，任何人不得删除、替换或裁剪。
 
+## [v1.0.0-rc1+perf] - 2026-09-05
+
+### M3.3 发布前性能基准（§6 实检 5/5，Core Brain 每日巡检）
+
+- fix(inference_node): **P1 默认构造崩溃** — `NodeConfig()`/`InferenceNode()` 因 `BackendConfig` 缺必填 `backend_type` 直接 TypeError；`NodeConfig.backend` 默认工厂改为显式 `BackendConfig(backend_type=BackendType.LLAMA_CPP)`，库 API 默认路径可用（CLI 路径本不受影响）；05-tool 部署副本已同步
+- test: 共识引擎 5 节点稳态计算实测 2.52s（<3s，共识分 0.9643/achieved）；冷启动含一次 embedding 模型本地加载 24.6s 属一次性成本，已记发布注意项
+- test: 熔断器 20000 次 record_error 无内存泄漏（堆 +12.3KB、RSS +0.00MB）
+- test: 推理节点 CPU 模式进程基线 16.8MB（@Apple M4/32GB；模型加载峰值需发布实机 → P2 项）
+- 回归：调度器 100 并发任务 100/100 完成、失败 0
+
 ## [v1.0.0-rc1+robust] - 2026-09-01
 
 ### M3.3 发布前鲁棒性测试缺陷修复（Core Brain 每日巡检）

@@ -50,6 +50,7 @@ MIN_VRAM_FOR_VLLM_GB = 4
 
 
 class BackendType(Enum):
+    AUTO = "auto"        # CLI 默认值：由 BackendSelector 按硬件自动解析
     LLAMA_CPP = "llama.cpp"
     VLLM = "vllm"
     NONE = "none"

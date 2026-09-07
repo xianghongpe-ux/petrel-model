@@ -6,6 +6,15 @@
 > 创世铭文：政党名称「海燕党」、英文「PETREL AI PARTY」、创始人「刘海燕(LIU HAIYAN)」
 > 三项标识永久嵌入本仓库最底层，任何人不得删除、替换或裁剪。
 
+## [v1.0.0-rc1+baremetal] - 2026-09-07
+
+### M3.3 裸机验证暴露 P1 修复 — CLI `--backend auto` 崩溃（联动 05-tool 部署副本）
+
+- fix(inference_node): **P1** `python dzn/inference_node.py`（CLI 默认 `--backend auto`）在 `run_node()` 直接 `BackendType("auto")` 抛 `ValueError` 崩溃 — BackendType 枚举缺 AUTO；新增 `AUTO = "auto"`，由 `start()`→`BackendSelector.select()` 按硬件自动解析（无 NVIDIA GPU → llama.cpp CPU 模式）
+- test: 裸机启动实检（05-tool `baremetal-offline-verify-2026-09-07.py`）— listening 标记 + `/health` 200 + `/info` 200（硬件画像 Apple M4/10 核/32GB，has_nvidia_gpu=False，profile=med_gpu）
+- 回归：`tests/` 55/55 通过
+- 联动提交：`05-tool`（验证脚本+checklist 闭环+部署副本修复）、`06-data`（审计归档+CHANGELOG）
+
 ## [v1.0.0-rc1+perf] - 2026-09-05
 
 ### M3.3 发布前性能基准（§6 实检 5/5，Core Brain 每日巡检）
